@@ -282,6 +282,10 @@ function loadCurrentPlayerExercise(autoAnnounce = true) {
   if (moodArtImg) {
     const theme = GROUP_THEMES[state.selectedGroup] || GROUP_THEMES.piernas;
     const gifPath = `assets/exercises/${state.selectedGroup}/${ex.id}.gif`;
+    moodArtImg.style.opacity = '0';
+    moodArtImg.onload = () => {
+      moodArtImg.style.opacity = '1';
+    };
     moodArtImg.onerror = () => {
       moodArtImg.onerror = null;
       moodArtImg.src = theme.trainArt;
@@ -398,13 +402,20 @@ function startWorkoutPlayer(exercisesQueue) {
     screenMood.style.setProperty('--group-theme', theme.color);
   }
   if (moodArtImg) {
-    moodArtImg.src = theme.trainArt;
+    moodArtImg.style.opacity = '0';
+    moodArtImg.removeAttribute('src');
   }
   if (activeView) activeView.style.display = 'flex';
   if (completedView) completedView.style.display = 'none';
 
   state.player.queue = exercisesQueue;
   state.player.currentIndex = 0;
+
+  // Precargar en segundo plano el resto de GIFs de la rutina
+  exercisesQueue.slice(1).forEach((item) => {
+    const preload = new Image();
+    preload.src = `assets/exercises/${state.selectedGroup}/${item.id}.gif`;
+  });
 
   if (window.soundManager && !state.player.audioMuted) {
     window.soundManager.init();
