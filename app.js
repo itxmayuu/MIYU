@@ -2,7 +2,7 @@
 // CONFIGURACIÓN DE SUGERENCIAS (Google Sheets + WhatsApp)
 // ==========================================================
 // 1. Pega aquí la URL de tu Web App de Google Apps Script para recibir ejercicios automáticamente en tu Google Sheet:
-const GOOGLE_SHEETS_WEBHOOK_URL = '';
+const GOOGLE_SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyiH_QexVlKF4CXV1APtm1Afr2TL_M3wqXF1QaOQIZ7sZ3RJ5z_qu7Zl5rRNh9XK7lP/exec';
 // 2. Opcional: tu número de WhatsApp con código de país (ej. '573001234567'). Si queda vacío, el usuario elige el chat:
 const WHATSAPP_SUGGEST_NUMBER = '';
 
