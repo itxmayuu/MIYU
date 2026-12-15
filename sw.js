@@ -1,4 +1,4 @@
-const CACHE_NAME = 'miyu-app-v6';
+const CACHE_NAME = 'miyu-app-v7';
 const ASSETS = [
   './',
   './index.html',
