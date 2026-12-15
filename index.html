@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Antonio:wght@300;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
 
@@ -202,16 +202,75 @@
       </div>
     </div>
 
-    <!-- Lista de 15 Ejercicios -->
-    <div id="trainExerciseList" class="train-exercise-list">
-      <!-- Se renderiza dinámicamente desde ejercicios.json -->
+    <!-- Barra de Rutina Base y Agregar Ejercicio -->
+    <div class="train-routine-toolbar">
+      <div class="routine-status-wrap">
+        <span id="routineStatusText" class="routine-status-text">Modo aleatorio (5 ejercicios)</span>
+        <button id="btnClearRoutine" type="button" class="btn-clear-routine" style="display: none;">Limpiar</button>
+      </div>
+      <button id="btnOpenAddExercise" type="button" class="btn-add-exercise">+ Agregar</button>
     </div>
 
-    <!-- Botón flotante inferior para iniciar la rutina -->
+    <!-- Lista de Ejercicios -->
+    <div id="trainExerciseList" class="train-exercise-list">
+      <!-- Se renderiza dinámicamente desde ejercicios.json + personalizados -->
+    </div>
+
+    <!-- Botón inferior para iniciar la rutina -->
     <div class="train-cta-dock">
       <button id="btnStartRoutine" class="btn-start-routine">
         START ROUTINE
       </button>
+    </div>
+
+    <!-- Modal: Agregar Ejercicio Propio -->
+    <div id="customExerciseModal" class="custom-modal-overlay" style="display: none;" aria-hidden="true">
+      <div class="custom-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">
+        <div class="custom-modal-header">
+          <h3 id="customModalTitle" class="custom-modal-title">Agregar ejercicio a tu rutina</h3>
+          <button id="btnCloseCustomModal" type="button" class="custom-modal-close" aria-label="Cerrar">✕</button>
+        </div>
+
+        <!-- Formulario -->
+        <form id="customExerciseForm" class="custom-modal-form">
+          <label class="custom-field-label">
+            Nombre del ejercicio *
+            <input id="customExName" type="text" class="custom-input" placeholder="Ej: Press inclinado con mancuernas" maxlength="70" required>
+          </label>
+
+          <label class="custom-field-label">
+            Zona que trabaja (opcional)
+            <input id="customExZone" type="text" class="custom-input" placeholder="Ej: Pecho y hombros" maxlength="60">
+          </label>
+
+          <label class="custom-field-label">
+            Cómo se hace o notas (opcional)
+            <textarea id="customExNotes" class="custom-textarea" rows="2" placeholder="Ej: Controla la bajada y mantén codos cómodos" maxlength="180"></textarea>
+          </label>
+
+          <label class="custom-field-label">
+            Duración
+            <select id="customExDuration" class="custom-select">
+              <option value="30" selected>30 segundos</option>
+              <option value="45">45 segundos</option>
+              <option value="60">60 segundos</option>
+            </select>
+          </label>
+
+          <button type="submit" class="custom-submit-btn">Guardar en mi rutina</button>
+        </form>
+
+        <!-- Confirmación tras guardar (WhatsApp opcional, no obligatorio) -->
+        <div id="customExerciseSuccess" class="custom-modal-success" style="display: none;">
+          <div class="custom-success-icon">✓</div>
+          <h4 class="custom-success-title">¡Guardado en tu rutina!</h4>
+          <p class="custom-success-desc">Ya quedó marcado en tu lista base de este dispositivo. Si quieres, también puedes avisarle a Miyu para añadirlo con animación:</p>
+          <a id="btnSendWhatsApp" href="#" target="_blank" rel="noopener noreferrer" class="custom-whatsapp-btn">
+            Enviar sugerencia por WhatsApp (opcional)
+          </a>
+          <button id="btnCustomSuccessDone" type="button" class="custom-done-btn">Listo, volver a la lista</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -286,6 +345,6 @@
 
   <!-- Scripts principales -->
   <script defer src="audio.js?v=1"></script>
-  <script defer src="app.js?v=10"></script>
+  <script defer src="app.js?v=11"></script>
 </body>
 </html>

@@ -1,3 +1,14 @@
+// ==========================================================
+// CONFIGURACIÓN DE SUGERENCIAS (Google Sheets + WhatsApp)
+// ==========================================================
+// 1. Pega aquí la URL de tu Web App de Google Apps Script para recibir ejercicios automáticamente en tu Google Sheet:
+const GOOGLE_SHEETS_WEBHOOK_URL = '';
+// 2. Opcional: tu número de WhatsApp con código de país (ej. '573001234567'). Si queda vacío, el usuario elige el chat:
+const WHATSAPP_SUGGEST_NUMBER = '';
+
+const STORAGE_ROUTINES_KEY = 'miyu_custom_routines_v1';
+const STORAGE_CUSTOM_EX_KEY = 'miyu_custom_exercises_v1';
+
 // Estado global de la aplicación
 const state = {
   currentScreen: 'welcome', // 'welcome' | 'chooseTopic' | 'train' | 'mood'
@@ -88,7 +99,127 @@ function pickRandomExercises(list, count) {
   return copy.slice(0, Math.min(count, copy.length));
 }
 
-// Renderizar Pantalla 3 (Train) con el grupo y fase (Before/After) seleccionados
+// Escapar HTML para textos ingresados por el usuario
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getRoutineKey(group = state.selectedGroup, phase = state.selectedPhase) {
+  return `${group}__${phase}`;
+}
+
+function readStorageJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
+}
+
+function getSavedRoutineIds(group = state.selectedGroup, phase = state.selectedPhase) {
+  const all = readStorageJson(STORAGE_ROUTINES_KEY, {});
+  const key = getRoutineKey(group, phase);
+  return Array.isArray(all[key]) ? all[key] : [];
+}
+
+function setSavedRoutineIds(ids, group = state.selectedGroup, phase = state.selectedPhase) {
+  const all = readStorageJson(STORAGE_ROUTINES_KEY, {});
+  const key = getRoutineKey(group, phase);
+  all[key] = ids;
+  writeStorageJson(STORAGE_ROUTINES_KEY, all);
+}
+
+function toggleExerciseInRoutine(exerciseId) {
+  const current = getSavedRoutineIds();
+  const exists = current.includes(exerciseId);
+  const updated = exists
+    ? current.filter(id => id !== exerciseId)
+    : [...current, exerciseId];
+  setSavedRoutineIds(updated);
+}
+
+function getCustomExercises(group = state.selectedGroup, phase = state.selectedPhase) {
+  const all = readStorageJson(STORAGE_CUSTOM_EX_KEY, {});
+  const key = getRoutineKey(group, phase);
+  return Array.isArray(all[key]) ? all[key] : [];
+}
+
+function addCustomExercise(newExercise) {
+  const all = readStorageJson(STORAGE_CUSTOM_EX_KEY, {});
+  const key = getRoutineKey();
+  const list = Array.isArray(all[key]) ? all[key] : [];
+  list.push(newExercise);
+  all[key] = list;
+  writeStorageJson(STORAGE_CUSTOM_EX_KEY, all);
+
+  // Marcarlo automáticamente en la rutina base del usuario
+  const routineIds = getSavedRoutineIds();
+  if (!routineIds.includes(newExercise.id)) {
+    setSavedRoutineIds([...routineIds, newExercise.id]);
+  }
+}
+
+function removeCustomExercise(exerciseId) {
+  const all = readStorageJson(STORAGE_CUSTOM_EX_KEY, {});
+  const key = getRoutineKey();
+  const list = Array.isArray(all[key]) ? all[key] : [];
+  all[key] = list.filter(ex => ex.id !== exerciseId);
+  writeStorageJson(STORAGE_CUSTOM_EX_KEY, all);
+
+  const routineIds = getSavedRoutineIds().filter(id => id !== exerciseId);
+  setSavedRoutineIds(routineIds);
+}
+
+function getMergedExercisesForCurrentPhase() {
+  const groupData = getSelectedGroupData();
+  const phaseData = groupData ? groupData[state.selectedPhase] : null;
+  const base = (phaseData && Array.isArray(phaseData.ejercicios)) ? phaseData.ejercicios : [];
+  const custom = getCustomExercises();
+  return [...base, ...custom];
+}
+
+// Envío automático en segundo plano al Google Sheet (si está configurada la URL)
+function sendSuggestionToGoogleSheet(payload) {
+  if (!GOOGLE_SHEETS_WEBHOOK_URL) return;
+  try {
+    fetch(GOOGLE_SHEETS_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function buildWhatsAppSuggestionUrl(payload) {
+  const msg = [
+    `Hola! Agregué un ejercicio nuevo a MIYU:`,
+    `• Grupo: ${payload.grupo}`,
+    `• Momento: ${payload.fase}`,
+    `• Ejercicio: ${payload.nombre}`,
+    payload.zona ? `• Zona: ${payload.zona}` : '',
+    payload.instrucciones ? `• Notas: ${payload.instrucciones}` : '',
+    `• Duración: ${payload.duracion}s`
+  ].filter(Boolean).join('\n');
+
+  const encoded = encodeURIComponent(msg);
+  return WHATSAPP_SUGGEST_NUMBER
+    ? `https://wa.me/${WHATSAPP_SUGGEST_NUMBER}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
+// Renderizar Pantalla 3 (Train) con el grupo, fase y rutina base del usuario
 function renderTrainScreen() {
   const screenTrain = document.getElementById('screenTrain');
   const groupData = getSelectedGroupData();
@@ -103,6 +234,9 @@ function renderTrainScreen() {
   const trainSummary = document.getElementById('trainSummary');
   const trainHeroImg = document.getElementById('trainHeroImg');
   const trainExerciseList = document.getElementById('trainExerciseList');
+  const routineStatusText = document.getElementById('routineStatusText');
+  const btnClearRoutine = document.getElementById('btnClearRoutine');
+  const btnStartRoutine = document.getElementById('btnStartRoutine');
 
   const tabBefore = document.getElementById('tabBefore');
   const tabAfter = document.getElementById('tabAfter');
@@ -134,8 +268,9 @@ function renderTrainScreen() {
     return;
   }
 
-  const phaseData = groupData[state.selectedPhase];
-  const exercises = (phaseData && Array.isArray(phaseData.ejercicios)) ? phaseData.ejercicios : [];
+  const exercises = getMergedExercisesForCurrentPhase();
+  const savedIds = getSavedRoutineIds();
+  const validSavedCount = exercises.filter(ex => savedIds.includes(ex.id)).length;
 
   if (trainGroupLabel) trainGroupLabel.textContent = groupData.nombre.toUpperCase();
   if (trainTitle) trainTitle.textContent = groupData.subtitulo || groupData.nombre;
@@ -144,33 +279,64 @@ function renderTrainScreen() {
     trainSummary.textContent = `${exercises.length} ejercicios disponibles · ${phaseLabel}`;
   }
 
+  // Actualizar barra de rutina base y texto del botón principal
+  if (routineStatusText) {
+    if (validSavedCount > 0) {
+      routineStatusText.textContent = `Tu rutina base: ${validSavedCount} ${validSavedCount === 1 ? 'ejercicio' : 'ejercicios'}`;
+      routineStatusText.classList.add('has-custom');
+    } else {
+      routineStatusText.textContent = 'Modo aleatorio (5 ejercicios)';
+      routineStatusText.classList.remove('has-custom');
+    }
+  }
+  if (btnClearRoutine) {
+    btnClearRoutine.style.display = validSavedCount > 0 ? 'inline-block' : 'none';
+  }
+  if (btnStartRoutine) {
+    btnStartRoutine.textContent = validSavedCount > 0
+      ? `MI RUTINA (${validSavedCount})`
+      : 'START ROUTINE';
+  }
+
   if (trainExerciseList) {
     trainExerciseList.innerHTML = '';
 
     exercises.forEach((ex) => {
       const seg = ex.duracionSegundos || 30;
+      const isMarked = savedIds.includes(ex.id);
+      const safeName = escapeHtml(ex.nombre);
+      const safeMuscle = escapeHtml(ex.musculoObjetivo || (ex.isCustom ? 'Ejercicio agregado por ti' : ''));
+      const safeGuide = escapeHtml(ex.instrucciones || '');
+      const safeTip = escapeHtml(ex.consejo || '');
 
       const item = document.createElement('div');
       item.className = 'exercise-item';
       item.innerHTML = `
         <div class="exercise-row">
-          <button type="button" class="exercise-play-icon" title="Iniciar solo este ejercicio" aria-label="Iniciar ${ex.nombre}">▶</button>
+          <button type="button" class="exercise-play-icon" title="Iniciar solo este ejercicio" aria-label="Iniciar ${safeName}">▶</button>
           <div class="exercise-main">
-            <div class="exercise-name">${ex.nombre}</div>
-            <div class="exercise-muscle">${ex.musculoObjetivo || ''}</div>
+            <div class="exercise-name">${safeName}${ex.isCustom ? '<span class="exercise-custom-tag">Tuyo</span>' : ''}</div>
+            <div class="exercise-muscle">${safeMuscle}</div>
           </div>
-          <div class="exercise-badge">${seg} SEG</div>
+          <div class="exercise-actions-right">
+            <div class="exercise-badge">${seg} SEG</div>
+            <button type="button" class="exercise-fav-btn ${isMarked ? 'is-selected' : ''}" title="${isMarked ? 'Quitar de mi rutina' : 'Agregar a mi rutina'}" aria-label="Marcar en mi rutina">
+              ${isMarked ? '✓' : '+'}
+            </button>
+          </div>
         </div>
         <div class="exercise-details">
+          ${safeGuide ? `
           <div class="exercise-guide-block">
             <span class="detail-tag">GUÍA</span>
-            <p class="detail-text">${ex.instrucciones || ''}</p>
-          </div>
-          ${ex.consejo ? `
+            <p class="detail-text">${safeGuide}</p>
+          </div>` : ''}
+          ${safeTip ? `
           <div class="exercise-tip-block">
             <span class="detail-tag">💡 TIP</span>
-            <p class="detail-text">${ex.consejo}</p>
+            <p class="detail-text">${safeTip}</p>
           </div>` : ''}
+          ${ex.isCustom ? `<button type="button" class="exercise-del-btn">Eliminar de mi lista</button>` : ''}
         </div>
       `;
 
@@ -180,6 +346,26 @@ function renderTrainScreen() {
         playBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           startWorkoutPlayer([ex]);
+        });
+      }
+
+      // Botón + / ✓: marca o desmarca este ejercicio en la rutina base del usuario
+      const favBtn = item.querySelector('.exercise-fav-btn');
+      if (favBtn) {
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleExerciseInRoutine(ex.id);
+          renderTrainScreen();
+        });
+      }
+
+      // Botón eliminar solo para ejercicios creados por el usuario
+      const delBtn = item.querySelector('.exercise-del-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeCustomExercise(ex.id);
+          renderTrainScreen();
         });
       }
 
@@ -503,17 +689,124 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // Botón START ROUTINE: selecciona exactamente 5 ejercicios aleatorios de la fase actual
+  // Botón START ROUTINE: usa la rutina base guardada si hay ejercicios marcados; si no, 5 aleatorios
   if (btnStartRoutine) {
     btnStartRoutine.addEventListener('click', () => {
-      const groupData = getSelectedGroupData();
-      const phaseData = groupData ? groupData[state.selectedPhase] : null;
-      const allExercises = (phaseData && Array.isArray(phaseData.ejercicios)) ? phaseData.ejercicios : [];
-
+      const allExercises = getMergedExercisesForCurrentPhase();
       if (allExercises.length === 0) return;
 
-      const selectedFive = pickRandomExercises(allExercises, 5);
-      startWorkoutPlayer(selectedFive);
+      const savedIds = getSavedRoutineIds();
+      const customRoutine = allExercises.filter(ex => savedIds.includes(ex.id));
+
+      const queue = customRoutine.length > 0
+        ? customRoutine
+        : pickRandomExercises(allExercises, 5);
+
+      startWorkoutPlayer(queue);
+    });
+  }
+
+  // Botón Limpiar rutina base
+  const btnClearRoutine = document.getElementById('btnClearRoutine');
+  if (btnClearRoutine) {
+    btnClearRoutine.addEventListener('click', () => {
+      setSavedRoutineIds([]);
+      renderTrainScreen();
+    });
+  }
+
+  // Modal Agregar Ejercicio Propio
+  const customModal = document.getElementById('customExerciseModal');
+  const btnOpenAddExercise = document.getElementById('btnOpenAddExercise');
+  const btnCloseCustomModal = document.getElementById('btnCloseCustomModal');
+  const customExerciseForm = document.getElementById('customExerciseForm');
+  const customExerciseSuccess = document.getElementById('customExerciseSuccess');
+  const btnCustomSuccessDone = document.getElementById('btnCustomSuccessDone');
+  const btnSendWhatsApp = document.getElementById('btnSendWhatsApp');
+
+  function openCustomModal() {
+    if (!customModal) return;
+    if (customExerciseForm) {
+      customExerciseForm.reset();
+      customExerciseForm.style.display = 'flex';
+    }
+    if (customExerciseSuccess) {
+      customExerciseSuccess.style.display = 'none';
+    }
+    customModal.style.display = 'flex';
+    customModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeCustomModal() {
+    if (!customModal) return;
+    customModal.style.display = 'none';
+    customModal.setAttribute('aria-hidden', 'true');
+  }
+
+  if (btnOpenAddExercise) {
+    btnOpenAddExercise.addEventListener('click', openCustomModal);
+  }
+  if (btnCloseCustomModal) {
+    btnCloseCustomModal.addEventListener('click', closeCustomModal);
+  }
+  if (btnCustomSuccessDone) {
+    btnCustomSuccessDone.addEventListener('click', closeCustomModal);
+  }
+  if (customModal) {
+    customModal.addEventListener('click', (e) => {
+      if (e.target === customModal) closeCustomModal();
+    });
+  }
+
+  if (customExerciseForm) {
+    customExerciseForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('customExName');
+      const zoneInput = document.getElementById('customExZone');
+      const notesInput = document.getElementById('customExNotes');
+      const durationSelect = document.getElementById('customExDuration');
+
+      const nombre = nameInput ? nameInput.value.trim() : '';
+      if (!nombre) return;
+
+      const musculoObjetivo = zoneInput ? zoneInput.value.trim() : '';
+      const instrucciones = notesInput ? notesInput.value.trim() : '';
+      const duracionSegundos = durationSelect ? parseInt(durationSelect.value, 10) || 30 : 30;
+
+      const newEx = {
+        id: `custom-${Date.now()}`,
+        nombre,
+        musculoObjetivo: musculoObjetivo || 'Ejercicio personalizado',
+        instrucciones: instrucciones || 'Realiza el movimiento de forma controlada.',
+        duracionSegundos,
+        isCustom: true
+      };
+
+      addCustomExercise(newEx);
+      renderTrainScreen();
+
+      const groupData = getSelectedGroupData();
+      const payload = {
+        fecha: new Date().toISOString(),
+        grupo: groupData ? groupData.nombre : state.selectedGroup,
+        fase: state.selectedPhase === 'estiramiento' ? 'After (Estiramiento)' : 'Before (Calentamiento)',
+        nombre,
+        zona: musculoObjetivo,
+        instrucciones,
+        duracion: duracionSegundos
+      };
+
+      // 1. Envío automático y silencioso al Google Sheet
+      sendSuggestionToGoogleSheet(payload);
+
+      // 2. Preparar enlace opcional de WhatsApp y mostrar confirmación
+      if (btnSendWhatsApp) {
+        btnSendWhatsApp.href = buildWhatsAppSuggestionUrl(payload);
+      }
+      customExerciseForm.style.display = 'none';
+      if (customExerciseSuccess) {
+        customExerciseSuccess.style.display = 'flex';
+      }
     });
   }
 
