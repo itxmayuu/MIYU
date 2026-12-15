@@ -274,9 +274,20 @@ function loadCurrentPlayerExercise(autoAnnounce = true) {
   const zoneEl = document.getElementById('moodExerciseZone');
   const titleEl = document.getElementById('moodExerciseTitle');
   const guideEl = document.getElementById('moodExerciseGuide');
+  const moodArtImg = document.getElementById('moodArtImg');
   const seqNav = document.getElementById('moodSequenceNav');
   const prevBtn = document.getElementById('btnPrevExercise');
   const nextBtn = document.getElementById('btnNextExercise');
+
+  if (moodArtImg) {
+    const theme = GROUP_THEMES[state.selectedGroup] || GROUP_THEMES.piernas;
+    const gifPath = `assets/exercises/${state.selectedGroup}/${ex.id}.gif`;
+    moodArtImg.onerror = () => {
+      moodArtImg.onerror = null;
+      moodArtImg.src = theme.trainArt;
+    };
+    moodArtImg.src = gifPath;
+  }
 
   if (stepLabel) {
     stepLabel.textContent = queue.length === 1
